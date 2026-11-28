@@ -40,10 +40,11 @@ test('证据为空时不留连续分隔符', () => {
     finding({
       evidence: '',
       rule_id: 'R-PROBATION-SALARY',
+      title: '试用期工资低于转正的八成',
       clause_ref: { section: '第四条', page: 2, bbox: [57, 515, 496, 526] },
     }),
   )
-  assert.equal(line, '合同「第四条」 · 结论 R-PROBATION-SALARY')
+  assert.equal(line, '合同「第四条」 · 结论 试用期工资低于转正的八成')
   assert.ok(!line.includes('· ·'), `不该出现连续分隔符：${line}`)
 })
 

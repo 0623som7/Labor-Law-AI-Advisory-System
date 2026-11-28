@@ -362,7 +362,7 @@ function focusFinding(f: Finding): void {
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     document
       .querySelector(`[data-finding="${f.id}"]`)
-      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   })
 }
 
@@ -806,6 +806,7 @@ void load()
               :key="f.id"
               type="button"
               class="mark"
+              :data-finding="f.id"
               :class="[
                 `mark--${f.severity}`,
                 { 'mark--active': activeId === f.id, 'mark--muted': filtering && !visibleIds.has(f.id) },
@@ -1141,6 +1142,8 @@ void load()
   overflow: auto;
   /* 页面级左右内边距统一 32px */
   padding: 0 32px 32px;
+  /* 给 scrollIntoView 留出让头部不被裁的余量 */
+  scroll-padding-top: 24px;
 }
 
 .page {
@@ -1156,6 +1159,8 @@ void load()
 
 .mark {
   position: absolute;
+  /* 给 scrollIntoView 留出让头部不被裁的余量 */
+  scroll-margin-top: 24px;
   padding: 0;
   border-radius: var(--ll-radius-sm);
   border: 2px solid;

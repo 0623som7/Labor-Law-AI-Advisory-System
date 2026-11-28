@@ -347,8 +347,6 @@ onBeforeUnmount(() => {
   pending.value = ''
 })
 
-const sessionLabel = computed(() => state.value.sessionId.slice(0, 8))
-
 /** 带过去的那一句：有问过就带上，没问过就不带（空 ask 会被对话页忽略）。 */
 const lastUserText = computed(() => lastUserTextOf(state.value))
 </script>
@@ -379,9 +377,6 @@ const lastUserText = computed(() => lastUserTextOf(state.value))
 
     <header class="ic-head">
       <span class="ic-title">就这份合同提问</span>
-      <span v-if="sessionLabel !== ''" class="ic-session" :title="state.sessionId">
-        会话 {{ sessionLabel }}
-      </span>
       <RouterLink
         class="ic-link"
         :to="{
@@ -508,12 +503,6 @@ const lastUserText = computed(() => lastUserTextOf(state.value))
   font-size: var(--ll-fs-title);
   font-weight: 600;
   color: var(--ll-text-strong);
-}
-
-.ic-session {
-  /* 会话号：标签 */
-  font-size: var(--ll-fs-tag);
-  color: var(--ll-text-faint);
 }
 
 .ic-link {

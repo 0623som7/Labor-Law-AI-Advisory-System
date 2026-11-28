@@ -21,7 +21,7 @@ export function buildAskContext(f: Finding): string {
 
   const parts = [`合同「${section}」`]
   if (reason !== '') parts.push(reason)
-  if (f.rule_id !== '') parts.push(`结论 ${f.rule_id}`)
+  if (f.rule_id !== '') parts.push(`结论 ${f.title || f.rule_id}`)
 
   const line = parts.join(' · ')
   return line.length > MAX_LEN ? `${line.slice(0, MAX_LEN)}…` : line
