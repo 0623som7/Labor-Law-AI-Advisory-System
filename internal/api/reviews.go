@@ -28,6 +28,8 @@ const reviewAttempts = 3
 type createReviewRequest struct {
 	FileID    string   `json:"file_id"`
 	RuleScope []string `json:"rule_scope"`
+	// WorkLocation 允许用户覆盖合同抽取的工作地，用于匹配当地最低工资。
+	WorkLocation string `json:"work_location"`
 	// Async 目前被忽略：链路只有异步一种跑法。保留字段是为了让前端
 	// 按契约传 async=false 时也不会 400——但响应始终是 202 Accepted。
 	// 契约已同步标注（openapi 的 async description 与 200 响应说明）：
@@ -40,10 +42,11 @@ type createReviewRequest struct {
 // 字段名必须与 internal/agent.ReviewPayload 逐字一致；两处各定义一份是刻意的：
 // api 不该 import 编排层，否则整个依赖方向会反过来（api → agent → store → port）。
 type reviewTaskPayload struct {
-	ReviewID  string   `json:"review_id"`
-	FileID    string   `json:"file_id"`
-	UserID    string   `json:"user_id"`
-	RuleScope []string `json:"rule_scope,omitempty"`
+	ReviewID     string   `json:"review_id"`
+	FileID       string   `json:"file_id"`
+	UserID       string   `json:"user_id"`
+	RuleScope    []string `json:"rule_scope,omitempty"`
+	WorkLocation string   `json:"work_location,omitempty"`
 }
 
 // createReview 处理 POST /api/v1/contracts/review。
@@ -79,6 +82,7 @@ func (a *API) createReview(c *gin.Context) {
 			scope = append(scope, s)
 		}
 	}
+	workLocation := strings.TrimSpace(req.WorkLocation)
 
 	// 1. 归属：Get 自带 user_id 条件，别人的文件在这里就是 40401。
 	if _, err := a.store.File().Get(ctx, userID, fileID); err != nil {
@@ -154,10 +158,11 @@ func (a *API) createReview(c *gin.Context) {
 	}
 	// payload 里的 review_id 要在 review 生成后才能写入，这里补一次。
 	task.Payload = mustJSON(reviewTaskPayload{
-		ReviewID:  review.ID,
-		FileID:    fileID,
-		UserID:    userID,
-		RuleScope: scope,
+		ReviewID:     review.ID,
+		FileID:       fileID,
+		UserID:       userID,
+		RuleScope:    scope,
+		WorkLocation: workLocation,
 	})
 
 	if err := a.store.Task().Create(ctx, task); err != nil {

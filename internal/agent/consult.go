@@ -23,7 +23,8 @@ func (r *Runner) runConsult(ctx context.Context, req port.Request, emit func(por
 
 	// system 内容只算一次：预算估算与真正发出去的那条必须是同一个字符串，
 	// 否则估算的是一个、发出去的是另一个（ConsultWithStatutes 每次都会重新拼）。
-	systemContent := prompt.ConsultWithStatutes(hits)
+	systemContent := prompt.ConsultWithStatutes(hits) +
+		prompt.ContractContext(req.Parsed, req.Review, req.Findings)
 
 	// 预算 = 上下文上限 − 本次输出预留 − 固定开销（system + 本轮提问 + 角色标记）。
 	// 历史从剩下的空间里倒着装，装不下就不带：宁可少两句背景，也不让上游

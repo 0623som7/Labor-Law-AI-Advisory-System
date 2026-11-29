@@ -755,3 +755,12 @@ func addMonths(start string, months int) string {
 	}
 	return s.AddDate(0, months, 0).Format("2006-01-02")
 }
+
+func TestMinimumWageForLocation(t *testing.T) {
+	if got := MinimumWageForLocation("深圳市南山区"); got != 2360 {
+		t.Fatalf("深圳最低工资 = %v, want 2360", got)
+	}
+	if got := MinimumWageForLocation("未知城市"); got != DefaultMinMonthlyWage {
+		t.Fatalf("未知城市最低工资 = %v, want %v", got, DefaultMinMonthlyWage)
+	}
+}

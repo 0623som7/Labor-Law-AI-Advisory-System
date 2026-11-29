@@ -206,6 +206,12 @@ func (a *API) chatCompletions(c *gin.Context) {
 		return
 	}
 
+	// 附合同提问时要让模型看到合同正文与已有审查结论；读取失败不阻断咨询，
+	// 只降级成普通劳动法问答，避免一次解析/审查查询抖动把入口整个打挂。
+	contractDoc, contractReview, contractFindings := a.contractContext(
+		ctx, UserID(c), strings.TrimSpace(req.FileID),
+	)
+
 	writer, err := a.hub.Attach(ctx, messageID, parseLastEventID(c.GetHeader(lastEventIDHeader)), c.Writer)
 	if err != nil {
 		Fail(c, err)
@@ -249,6 +255,10 @@ func (a *API) chatCompletions(c *gin.Context) {
 		Scene:     chatScene,
 		SessionID: sessionID,
 		Input:     req.Input,
+		FileID:    strings.TrimSpace(req.FileID),
+		Parsed:    contractDoc,
+		Review:    contractReview,
+		Findings:  contractFindings,
 		Options:   req.Options,
 	}, emit)
 	if runErr != nil {
@@ -269,6 +279,49 @@ func (a *API) chatCompletions(c *gin.Context) {
 	// 而放在 Run 之前会让本轮提问被 loadHistory 读成"上一轮"，
 	// 模型就会看到两条一模一样的用户消息。
 	a.persistTurn(ctx, UserID(c), sessionID, messageID, req.Input, result, citations, attachments)
+}
+
+// contractContext 读取附合同提问所需的合同正文与最近一次审查结论。
+//
+// 附件本身已经校验过归属；这里再做一次只读装配。任何一步失败都返回零值，
+// 由上层降级为普通咨询。用户问的是合同，但如果审查还没跑完，仍应带上正文。
+func (a *API) contractContext(ctx context.Context, userID, fileID string) (
+	*port.ParsedDoc, *port.Review, []port.Finding,
+) {
+	if fileID == "" || a.store == nil {
+		return nil, nil, nil
+	}
+
+	pages, err := a.store.File().LoadPages(ctx, fileID)
+	if err != nil {
+		a.log.Warn("load contract context failed", "file_id", fileID, "err", err.Error())
+		pages = nil
+	}
+
+	review, err := a.store.Review().GetByFile(ctx, userID, fileID)
+	if err != nil {
+		if !port.IsCode(err, port.CodeNotFound) {
+			a.log.Warn("load contract review failed", "file_id", fileID, "err", err.Error())
+		}
+		review = nil
+	}
+
+	var findings []port.Finding
+	if review != nil {
+		findings, err = a.store.Review().ListFindings(ctx, review.ID)
+		if err != nil {
+			a.log.Warn("load contract findings failed", "review_id", review.ID, "err", err.Error())
+			findings = nil
+		}
+	}
+	if len(pages) == 0 && review == nil {
+		return nil, nil, nil
+	}
+	return &port.ParsedDoc{
+		FileID:    fileID,
+		PageCount: len(pages),
+		Pages:     pages,
+	}, review, findings
 }
 
 // resolveSession 解析本轮要挂载的会话。

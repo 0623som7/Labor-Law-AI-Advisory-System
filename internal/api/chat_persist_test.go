@@ -33,6 +33,7 @@ type chatStore struct {
 func (s chatStore) Session() port.SessionStore { return s.sessions }
 func (s chatStore) Message() port.MessageStore { return s.messages }
 func (s chatStore) File() port.FileStore       { return s.files }
+func (s chatStore) Review() port.ReviewStore   { return newFakeReviewStore() }
 
 func (s chatStore) Tx(_ context.Context, fn func(port.Store) error) error {
 	return fn(s)
@@ -56,6 +57,10 @@ func (f *fakeAttachFiles) Get(_ context.Context, userID, fileID string) (*port.F
 		return nil, port.New(port.CodeNotFound, "文件不存在")
 	}
 	return f.rec, nil
+}
+
+func (f *fakeAttachFiles) LoadPages(context.Context, string) ([]port.ParsedPage, error) {
+	return nil, nil
 }
 
 func newChatFixture(t *testing.T, r port.Runner) *chatFixture {

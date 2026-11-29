@@ -99,6 +99,7 @@ onBeforeUnmount(() => {
 
 const picked = ref<File | null>(null)
 const uploading = ref(false)
+const workLocation = ref('东莞市')
 /** null 表示拿不到总大小：不显示百分比，只显示"上传中…" */
 const percent = ref<number | null>(null)
 const errorText = ref('')
@@ -188,7 +189,7 @@ async function start(): Promise<void> {
     await router.push({
       name: 'review',
       params: { fileId: record.id },
-      query: { autostart: '1' },
+      query: { autostart: '1', workLocation: workLocation.value },
     })
   } catch (err) {
     // 无文本层：文件已经落库了（后端先存记录再解析），只是审查无从下手。
@@ -237,6 +238,7 @@ async function retry(): Promise<void> {
             </li>
           </ol>
         </nav>
+        <router-link class="toolbox-link" :to="{ name: 'toolbox' }">工具箱</router-link>
       </template>
     </PageHeader>
 
@@ -279,9 +281,23 @@ async function retry(): Promise<void> {
           <div class="drop-inner">
             <div class="drop-icon">PDF</div>
             <p class="drop-main">把合同拖到这里，或<em>点击选择文件</em></p>
-            <p class="drop-hint">只支持 PDF，单份不超过 {{ MAX_UPLOAD_LABEL }}</p>
+            <p class="drop-hint">
+              支持 {{ MAX_UPLOAD_LABEL }} 以内的 PDF；需要能复制文字的文本型 PDF，
+              扫描件、图片型 PDF 无法识别，会提示改用 OCR
+            </p>
           </div>
         </el-upload>
+
+        <div class="work-location">
+          <label for="work-location">合同工作地</label>
+          <select id="work-location" v-model="workLocation">
+            <option value="东莞市">东莞市</option>
+            <option value="广州市">广州市</option>
+            <option value="深圳市">深圳市</option>
+            <option value="北京市">北京市</option>
+            <option value="上海市">上海市</option>
+          </select>
+        </div>
 
         <div v-if="picked" class="picked">
           <div class="picked-file">
@@ -362,6 +378,17 @@ async function retry(): Promise<void> {
 }
 
 .crumbs a:hover {
+  text-decoration: underline;
+}
+
+.toolbox-link {
+  margin-left: 16px;
+  color: var(--ll-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.toolbox-link:hover {
   text-decoration: underline;
 }
 
@@ -550,6 +577,21 @@ async function retry(): Promise<void> {
 
 .picked-actions .el-button + .el-button {
   margin-left: 0;
+}
+
+.work-location {
+  margin-top: 16px;
+  display: grid;
+  gap: 6px;
+}
+
+.work-location select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-sm);
+  background: var(--ll-surface);
+  color: var(--ll-text-body);
 }
 
 .progress {
