@@ -172,7 +172,7 @@ button {
   --ll-text-subtle: #98a2b3;
   --ll-text-faint: #7f8794;
   --ll-text-hint: #78828f;
-  --ll-text-statute: #3b4048;
+  --ll-text-statute: #d9e0ea;
   --ll-primary: #4c8dff;
   --ll-primary-weak: #1c2740;
   --ll-primary-wash: #1b2b45;
@@ -209,10 +209,11 @@ button {
   --ll-notice-bg: #14181e;
   --ll-notice-text: #9aa4b2;
   --ll-notice-line: #333b49;
-  /* 以下四项与浅色完全相同：白纸与压在色块上的反白字不随主题变 */
+  /* 以下三项与浅色完全相同：白纸与压在色块上的反白字不随主题变；
+     法条正文留在深色表面上，必须换成浅色正文才读得清。 */
   --ll-paper: #ffffff;
   --ll-on-primary: #ffffff;
-  --ll-text-statute: #3b4048;
+  --ll-text-statute: #d9e0ea;
   --ll-mark-medium: #d97706;
   --ll-mark-low: #ca8a04;
   --ll-brand-bg: #1b2b45;
