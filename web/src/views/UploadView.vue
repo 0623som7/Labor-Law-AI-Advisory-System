@@ -99,6 +99,7 @@ onBeforeUnmount(() => {
 
 const picked = ref<File | null>(null)
 const uploading = ref(false)
+const workLocation = ref('东莞市')
 /** null 表示拿不到总大小：不显示百分比，只显示"上传中…" */
 const percent = ref<number | null>(null)
 const errorText = ref('')
@@ -170,7 +171,7 @@ async function start(): Promise<void> {
     await router.push({
       name: 'review',
       params: { fileId: record.id },
-      query: { autostart: '1' },
+      query: { autostart: '1', workLocation: workLocation.value },
     })
   } catch (err) {
     // 无文本层：文件已经落库了（后端先存记录再解析），只是审查无从下手。
@@ -268,6 +269,17 @@ async function retry(): Promise<void> {
             </p>
           </div>
         </el-upload>
+
+        <div class="work-location">
+          <label for="work-location">合同工作地</label>
+          <select id="work-location" v-model="workLocation">
+            <option value="东莞市">东莞市</option>
+            <option value="广州市">广州市</option>
+            <option value="深圳市">深圳市</option>
+            <option value="北京市">北京市</option>
+            <option value="上海市">上海市</option>
+          </select>
+        </div>
 
         <div v-if="picked" class="picked">
           <div class="picked-file">
@@ -542,6 +554,21 @@ async function retry(): Promise<void> {
   align-items: center;
   gap: 16px;
   margin-top: 14px;
+}
+
+.work-location {
+  margin-top: 16px;
+  display: grid;
+  gap: 6px;
+}
+
+.work-location select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-sm);
+  background: var(--ll-surface);
+  color: var(--ll-text-body);
 }
 
 .progress {

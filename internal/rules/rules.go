@@ -33,6 +33,25 @@ const (
 // Evidence，用户看到的是一个具体数字，不是"低于当地最低工资"这种空话。
 const DefaultMinMonthlyWage = 1900.0
 
+// MinimumWageForLocation 把常用工作地映射到最低工资标准。
+// 演示项目先覆盖几个高频地区；没有匹配时仍用兜底值，规则不中断。
+func MinimumWageForLocation(location string) float64 {
+	switch {
+	case strings.Contains(location, "北京"):
+		return 2420
+	case strings.Contains(location, "上海"):
+		return 2690
+	case strings.Contains(location, "广州"):
+		return 2300
+	case strings.Contains(location, "深圳"):
+		return 2360
+	case strings.Contains(location, "东莞"):
+		return 1900
+	default:
+		return DefaultMinMonthlyWage
+	}
+}
+
 // Clause 是一段带定位信息的合同原文。
 //
 // 字段与 extract 落库的 raw_clauses 一致；Section/Page/BBox 最终原样进
