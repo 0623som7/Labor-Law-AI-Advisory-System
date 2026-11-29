@@ -194,6 +194,13 @@ func (a *API) createReview(c *gin.Context) {
 	// 5. 入池。队列满时 42901 会立刻返回，任务行同步标失败，前端重试即可。
 	if err := a.submitter.Submit(ctx, task, a.reviewHandlerFor(task.ID)); err != nil {
 		_ = a.store.Task().Finish(context.WithoutCancel(ctx), task.ID, port.TaskFailed, "任务排队失败，请重试")
+		if updateErr := a.store.Review().Update(context.WithoutCancel(ctx), &port.Review{
+			ID:     review.ID,
+			FileID: fileID,
+			Status: port.TaskFailed,
+		}); updateErr != nil {
+			a.log.Warn("review mark failed after submit error", "review_id", review.ID, "err", updateErr.Error())
+		}
 		Fail(c, err)
 		return
 	}

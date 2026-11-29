@@ -16,6 +16,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { streamChat } from '@/api/chat'
 import { uploadFile } from '@/api/files'
+import { validateUpload } from '@/utils/upload-validate'
 import * as sessionApi from '@/api/session'
 import type { Attachment, ChatMessage, Citation } from '@/api/types'
 import {
@@ -260,8 +261,9 @@ async function onFilePicked(evt: Event): Promise<void> {
   // 立刻清空选择：不清的话第二次选同一个文件不会触发 change，用户会以为按钮坏了。
   el.value = ''
   if (!file) return
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    ElMessage.error('目前只支持 PDF 合同')
+  const invalid = validateUpload(file)
+  if (invalid) {
+    ElMessage.error(invalid)
     return
   }
   uploading.value = true
