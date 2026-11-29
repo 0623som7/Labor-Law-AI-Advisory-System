@@ -614,6 +614,47 @@ func TestPromptStatuteInjection(t *testing.T) {
 	}
 }
 
+func TestConsultInjectsContractContext(t *testing.T) {
+	client := &recordingClient{chunks: []string{"结合合同看，风险在试用期条款。"}}
+	r := New(client)
+	var c collector
+
+	req := port.Request{
+		Scene: SceneConsult,
+		Input: "这份合同的试用期条款有问题吗",
+		Parsed: &port.ParsedDoc{
+			PageCount: 1,
+			Pages: []port.ParsedPage{{
+				Blocks: []port.TextBlock{{Text: "试用期六个月，月薪不低于当地最低工资标准。"}},
+			}},
+		},
+		Review: &port.Review{Status: port.TaskSucceeded, Score: 75},
+		Findings: []port.Finding{{
+			Severity: port.SeverityMedium,
+			Title:    "试用期约定偏长",
+			Evidence: "试用期六个月",
+			Suggestion: port.Suggestion{
+				Revised: "两年期合同试用期不得超过两个月",
+			},
+		}},
+	}
+	if _, err := r.Run(context.Background(), req, c.emit); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	system := client.got.Messages[0].Content
+	for _, want := range []string{
+		"合同上下文",
+		"试用期六个月，月薪不低于当地最低工资标准",
+		"试用期约定偏长",
+		"两年期合同试用期不得超过两个月",
+	} {
+		if !strings.Contains(system, want) {
+			t.Errorf("system 提示词缺少 %q", want)
+		}
+	}
+}
+
 // TestConsultInputLengthLimit 守 contract/openapi.yaml 里 ChatRequest.input 的 maxLength=4000。
 //
 // 用汉字构造而不是单个 ASCII 字符：一个汉字 3 字节，len("欠"*4000) = 12000，
