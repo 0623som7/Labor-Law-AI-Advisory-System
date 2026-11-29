@@ -256,14 +256,17 @@ func (m *Messages) Append(ctx context.Context, msg *port.ChatMessage) error {
 //
 // 实现上是"先倒序取 limit 条，再翻转"：直接正序 LIMIT 拿到的是最早的一批，
 // 而对话历史要的永远是最新的那几轮。
-// 并列时按 id 降序：先取最新一批，再翻转为时间正序；这是确定性的最新两条。
+// 同一毫秒内的问答对按 assistant 在前排序；翻转后才是 user 在前。
+// 其他并列行继续按 id 降序取最新，再翻转为时间正序。
 func (m *Messages) ListBySession(ctx context.Context, sessionID string, limit int) ([]port.ChatMessage, error) {
 	limit = normalizePage(limit, defaultMessageLimit, maxMessageLimit)
 
 	rows, err := m.db.QueryContext(ctx,
 		`SELECT `+messageColumns+` FROM messages
 		 WHERE session_id = ?
-		 ORDER BY created_at DESC, id DESC
+		 ORDER BY created_at DESC,
+		          CASE WHEN role = 'assistant' THEN 0 ELSE 1 END,
+		          id DESC
 		 LIMIT ?`, sessionID, limit)
 	if err != nil {
 		return nil, port.Wrap(port.CodeInternal, err, "查询消息失败")
