@@ -56,11 +56,12 @@ export type StartReviewResult =
   | { kind: 'accepted'; taskId: string; reviewId: string }
   | { kind: 'existing'; reviewId: string }
 
-export async function startReview(fileId: string): Promise<StartReviewResult> {
+export async function startReview(fileId: string, workLocation = ''): Promise<StartReviewResult> {
   const data = await post<Record<string, unknown>>('/contracts/review', {
     file_id: fileId,
     rule_scope: [],
     async: true,
+    ...(workLocation ? { work_location: workLocation } : {}),
   })
   if (typeof data.task_id === 'string' && typeof data.review_id === 'string') {
     return { kind: 'accepted', taskId: data.task_id, reviewId: data.review_id }

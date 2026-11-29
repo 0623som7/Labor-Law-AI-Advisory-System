@@ -42,6 +42,8 @@ type ReviewPayload struct {
 	UserID   string `json:"user_id"`
 	// RuleScope 为空表示跑全部规则；前端勾选部分规则时按 ID 过滤。
 	RuleScope []string `json:"rule_scope"`
+	// WorkLocation 是用户在上传页选择的合同工作地；空串时用合同抽取值。
+	WorkLocation string `json:"work_location,omitempty"`
 }
 
 // ReviewDeps 是审查编排的依赖集合。
@@ -150,6 +152,10 @@ func runReview(ctx context.Context, deps ReviewDeps, payload json.RawMessage, pr
 	if err != nil {
 		return err
 	}
+	if location := strings.TrimSpace(p.WorkLocation); location != "" {
+		doc.Contract.WorkLocation = location
+	}
+	doc.Contract.MinMonthlyWage = rules.MinimumWageForLocation(doc.Contract.WorkLocation)
 	// 版面切出来的条款，bbox 是并集、page 是真值；再跑 locateClauses 会用单块
 	// bbox 覆盖掉并集，把多块条款的框缩小一圈。只有模型给的坐标才需要回填。
 	if doc.ClausesSource != extract.ClauseSourceLayout {

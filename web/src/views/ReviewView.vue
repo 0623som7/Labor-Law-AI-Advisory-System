@@ -31,6 +31,7 @@ import InlineChat from '@/components/InlineChat.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { buildAskContext } from '@/utils/ask-this'
 import { reviewProgressLine } from '@/utils/review-progress'
+import { downloadReviewReport } from '@/utils/review-report'
 import { shouldAutostart, shouldOfferStart } from '@/utils/review-restore'
 import { breadcrumbFor } from '@/utils/breadcrumb'
 import {
@@ -77,6 +78,7 @@ const POLL_BACKOFF = [250, 400, 600, 900, 1200, 1600]
 const route = useRoute()
 const router = useRouter()
 const fileId = computed(() => String(route.params.fileId ?? ''))
+const workLocation = computed(() => String(route.query.workLocation ?? ''))
 
 const file = ref<ReviewFile | null>(null)
 const doc = ref<ParsedDoc | null>(null)
@@ -571,7 +573,7 @@ async function startReview(): Promise<void> {
   findings.value = []
   startTicking()
   try {
-    const started = await requestReview(fileId.value)
+    const started = await requestReview(fileId.value, workLocation.value)
     reviewId = started.reviewId
     if (started.kind === 'accepted') {
       await pollTask(started.taskId)
@@ -859,6 +861,9 @@ void load()
             <span class="sum sum--low">低风险 {{ summary.low }}</span>
           </div>
           <div class="panel-head-actions">
+            <el-button v-if="review?.status === 'succeeded'" @click="downloadReviewReport(review!, findings)">
+              导出报告
+            </el-button>
             <el-button v-if="showStart" type="primary" :loading="running" @click="startReview">
               开始审查
             </el-button>
