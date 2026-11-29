@@ -16,7 +16,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { streamChat } from '@/api/chat'
 import { uploadFile } from '@/api/files'
-import { validateUpload } from '@/utils/upload-validate'
 import * as sessionApi from '@/api/session'
 import type { Attachment, ChatMessage, Citation } from '@/api/types'
 import {
@@ -244,12 +243,6 @@ const fileInput = ref<HTMLInputElement | null>(null)
 /** 只挂了合同没打字时的默认问法。空 input 后端会回 40001，不能发出去。 */
 const DEFAULT_ATTACH_INPUT = '帮我看看这份合同有没有风险'
 
-const exampleQuestions = [
-  '公司不给我交社保，我能直接走吗？',
-  '试用期说好三个月，结果拖到半年，合法吗？',
-  '离职时公司扣我 2000 块押金，能要回来吗？',
-]
-
 function pickFile(): void {
   if (sending.value || uploading.value) return
   fileInput.value?.click()
@@ -261,9 +254,8 @@ async function onFilePicked(evt: Event): Promise<void> {
   // 立刻清空选择：不清的话第二次选同一个文件不会触发 change，用户会以为按钮坏了。
   el.value = ''
   if (!file) return
-  const invalid = validateUpload(file)
-  if (invalid) {
-    ElMessage.error(invalid)
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    ElMessage.error('目前只支持 PDF 合同')
     return
   }
   uploading.value = true
@@ -741,13 +733,6 @@ async function signOut(): Promise<void> {
   await router.replace({ name: 'login' })
 }
 
-/** 空态示例一键提问：填入后立即发送，不让用户再复制粘贴一次。 */
-async function askExample(question: string): Promise<void> {
-  if (sending.value) return
-  input.value = question
-  await send()
-}
-
 onMounted(async () => {
   // 预填只在进入时做一次：先把 query 抹掉，刷新就不会反复塞同一句话。
   // 不自动发送——审查页那边只负责把"哪一条、什么毛病"带过来，
@@ -930,11 +915,9 @@ onMounted(() => {
           <h3>把问题说得越具体，答案越准</h3>
           <p>例如：</p>
           <ul>
-            <li v-for="question in exampleQuestions" :key="question">
-              <button type="button" class="example-question" @click="askExample(question)">
-                {{ question }}
-              </button>
-            </li>
+            <li>公司不给我交社保，我能直接走吗？</li>
+            <li>试用期说好三个月，结果拖到半年，合法吗？</li>
+            <li>离职时公司扣我 2000 块押金，能要回来吗？</li>
           </ul>
         </div>
 
@@ -1405,23 +1388,6 @@ onMounted(() => {
 
 .empty li {
   margin-bottom: 4px;
-}
-
-.example-question {
-  padding: 4px 8px;
-  font: inherit;
-  line-height: inherit;
-  text-align: left;
-  color: var(--ll-accent);
-  background: var(--ll-surface);
-  border: 1px solid var(--ll-border-muted);
-  border-radius: var(--ll-radius-sm);
-  cursor: pointer;
-}
-
-.example-question:hover {
-  border-color: var(--ll-primary);
-  color: var(--ll-primary);
 }
 
 .row {

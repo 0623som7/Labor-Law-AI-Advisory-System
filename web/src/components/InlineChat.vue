@@ -351,18 +351,6 @@ const sessionLabel = computed(() => state.value.sessionId.slice(0, 8))
 
 /** 带过去的那一句：有问过就带上，没问过就不带（空 ask 会被对话页忽略）。 */
 const lastUserText = computed(() => lastUserTextOf(state.value))
-
-/** 有已有会话就带 sessionId：对话页不要再新建一个一模一样的会话。 */
-const chatRoute = computed(() => ({
-  name: 'chat' as const,
-  ...(state.value.sessionId !== '' ? { params: { sessionId: state.value.sessionId } } : {}),
-  query: {
-    ...(lastUserText.value !== '' ? { ask: lastUserText.value } : {}),
-    ...(props.section !== '' ? { section: props.section } : {}),
-    from: 'review',
-    file: props.fileId,
-  },
-}))
 </script>
 
 <template>
@@ -396,7 +384,16 @@ const chatRoute = computed(() => ({
       </span>
       <RouterLink
         class="ic-link"
-        :to="chatRoute"
+        :to="{
+          name: 'chat',
+          query: {
+            ...(lastUserText !== '' ? { ask: lastUserText } : {}),
+            // 空串不传：ChatView 收到 section= 会拼出「合同「」」这种残句。
+            ...(props.section !== '' ? { section: props.section } : {}),
+            from: 'review',
+            file: props.fileId,
+          },
+        }"
       >在对话页继续</RouterLink>
       <button type="button" class="ic-close" title="关闭" @click="emit('close')">×</button>
     </header>
