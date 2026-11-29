@@ -721,13 +721,14 @@ async function load(): Promise<void> {
 function retry(): void {
   void load()
 
+}
+
 // 同一路由换 fileId 时组件被复用（App.vue 是裸 <RouterView />，没有 :key），
 // 不重新 load 就会把上一份合同的卡片和 PDF 留在屏幕上——浏览器前进后退最容易撞上。
 watch(fileId, () => {
   chatOpen.value = false
   void load()
 })
-}
 
 // 拖到另一块屏（DPR 变了）要重画一次，否则画布按 1 倍渲染继续发虚。
 // 用 matchMedia 的 resolution 查询而不是 resize：拖窗口边界时 resize 会连发几十次。
