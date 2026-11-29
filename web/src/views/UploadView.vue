@@ -132,8 +132,26 @@ function onFileChange(uploadFile_: { raw?: File }): void {
   picked.value = file
 }
 
-function onExceed(): void {
-  ElMessage.warning('一次只能处理一份合同，请先移除已选文件')
+function onExceed(files: File[]): void {
+  const file = files?.[0]
+  if (!file) return
+  const invalid = validateUpload(file)
+  if (invalid) {
+    ElMessage.error(invalid)
+    return
+  }
+  errorText.value = ''
+  canRetry.value = false
+  percent.value = null
+  picked.value = file
+  ElMessage.success('已替换为新的 PDF')
+}
+
+function removePicked(): void {
+  picked.value = null
+  errorText.value = ''
+  canRetry.value = false
+  percent.value = null
 }
 
 /** 左栏点一行：直接进全屏标注页，与上传成功后走同一条路。 */
@@ -299,6 +317,7 @@ async function retry(): Promise<void> {
             <el-button type="primary" :loading="uploading" :disabled="uploading" @click="start">
               开始审查
             </el-button>
+            <el-button v-if="!uploading" @click="removePicked">移除</el-button>
           </div>
         </div>
 
@@ -554,6 +573,10 @@ async function retry(): Promise<void> {
   align-items: center;
   gap: 16px;
   margin-top: 14px;
+}
+
+.picked-actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 .work-location {
