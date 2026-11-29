@@ -21,6 +21,7 @@ const router = createRouter({
     { path: '/chat/:sessionId?', name: 'chat', component: () => import('@/views/ChatView.vue'), meta: { requiresAuth: true } },
     { path: '/upload', name: 'upload', component: () => import('@/views/UploadView.vue'), meta: { requiresAuth: true } },
     { path: '/review/:fileId', name: 'review', component: () => import('@/views/ReviewView.vue'), meta: { requiresAuth: true } },
+    { path: '/toolbox', name: 'toolbox', component: () => import('@/views/ToolboxView.vue'), meta: { requiresAuth: true } },
     // 审查历史并进上传工作台的左栏，独立页取消。
     // 保留这条路由是为了别让旧书签和外部链接 404。
     { path: '/reviews', redirect: '/upload' },

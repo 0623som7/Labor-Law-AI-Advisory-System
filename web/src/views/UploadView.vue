@@ -219,6 +219,7 @@ async function retry(): Promise<void> {
             </li>
           </ol>
         </nav>
+        <router-link class="toolbox-link" :to="{ name: 'toolbox' }">工具箱</router-link>
       </template>
     </PageHeader>
 
@@ -343,6 +344,17 @@ async function retry(): Promise<void> {
 }
 
 .crumbs a:hover {
+  text-decoration: underline;
+}
+
+.toolbox-link {
+  margin-left: 16px;
+  color: var(--ll-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.toolbox-link:hover {
   text-decoration: underline;
 }
 
