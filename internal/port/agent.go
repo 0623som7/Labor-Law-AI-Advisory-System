@@ -57,8 +57,12 @@ type Request struct {
 	// FileID 是 review 场景的合同文件 ID。
 	FileID string
 	// Parsed 是 A 解析好的文本块，B 直接消费，不需要也不允许再碰 PDF。
-	// review 场景必非 nil；其余场景为 nil。
+	// review 场景必非 nil；附合同的 consult 场景可携带合同正文。
 	Parsed *ParsedDoc
+	// Review 是附合同提问时最近一次审查汇总；无审查时为 nil。
+	Review *Review
+	// Findings 是 Review 对应的发现列表；无审查时为空。
+	Findings []Finding
 	// Options 是透传的业务选项（county、lang、need_suggestion 等），A 不解释其含义。
 	Options map[string]any
 }

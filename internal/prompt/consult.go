@@ -6,6 +6,7 @@
 package prompt
 
 import (
+	"strconv"
 	"strings"
 
 	"laborlaw/internal/port"
@@ -49,6 +50,10 @@ const statuteContextHeader = "\n\n# 参考资料（以下来自法条库，是�
 // 模型会倾向于自己补一条最像的法条来解围——这正是我们要杜绝的行为。
 const noStatuteNotice = "\n\n# 检索结果\n本次没有检索到可引用的法条原文。回答时不要凭记忆写出条号或条文内容；需要法条支撑的地方，明确告诉用户这一点需要核对最新法条原文，并建议通过当地人社部门或国家法律法规数据库查询。\n"
 
+// maxContractContextRunes 是附合同提问时注入模型的合同正文上限。
+// 这只是给单轮上下文兜底，不是产品承诺：超长合同时模型仍能看到开头与主要结构。
+const maxContractContextRunes = 6000
+
 // ConsultSystem 返回不含检索结果的基础系统提示词。
 func ConsultSystem() string { return consultSystem }
 
@@ -80,4 +85,84 @@ func ConsultWithStatutes(hits []port.StatuteHit) string {
 		}
 	}
 	return b.String()
+}
+
+// ContractContext 把附合同提问时的合同正文与审查结论拼进系统提示词。
+//
+// 这些内容都由 API 层从库中读取后回填，不是模型编出来的；合同正文超长时截断，
+// 审查结论只注入规则标题、风险、证据与建议，不把整条法律依据重复塞进去。
+func ContractContext(doc *port.ParsedDoc, review *port.Review, findings []port.Finding) string {
+	if doc == nil {
+		return ""
+	}
+
+	var b strings.Builder
+	b.WriteString("\n\n# 合同上下文（以下是系统读取的真实合同内容与审查结论）\n")
+	if review != nil {
+		b.WriteString("\n## 审查结论\n")
+		b.WriteString("- 状态：" + string(review.Status) + "\n")
+		if review.Status == port.TaskSucceeded {
+			b.WriteString("- 风险等级：" + string(review.RiskLevel) + "\n")
+			b.WriteString("- 合规分：" + strconv.Itoa(review.Score) + "\n")
+			b.WriteString("- 问题数：高 " + strconv.Itoa(review.Counts.High) +
+				" / 中 " + strconv.Itoa(review.Counts.Medium) +
+				" / 低 " + strconv.Itoa(review.Counts.Low) + "\n")
+		} else if review.Status == port.TaskFailed {
+			b.WriteString("- 说明：最近一次审查未完成，不要把它当成有效结论。\n")
+		}
+	}
+
+	if len(findings) > 0 {
+		b.WriteString("\n## 主要发现\n")
+		for i, f := range findings {
+			if i >= 8 {
+				break
+			}
+			b.WriteString("- [" + string(f.Severity) + "] " + f.Title)
+			if f.ClauseRef.Section != "" {
+				b.WriteString("（" + f.ClauseRef.Section + "）")
+			}
+			if evidence := strings.TrimSpace(f.Evidence); evidence != "" {
+				b.WriteString("：原文“" + clipRunes(evidence, 160) + "”")
+			}
+			if suggestion := strings.TrimSpace(f.Suggestion.Revised); suggestion != "" {
+				b.WriteString("；建议：" + suggestion)
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	if text := contractText(doc); text != "" {
+		b.WriteString("\n## 合同正文\n")
+		b.WriteString(clipRunes(text, maxContractContextRunes))
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// contractText 按页序拼接合同文本。
+func contractText(doc *port.ParsedDoc) string {
+	if doc == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, page := range doc.Pages {
+		for _, block := range page.Blocks {
+			if b.Len() >= maxContractContextRunes {
+				return b.String()
+			}
+			b.WriteString(strings.TrimSpace(block.Text))
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// clipRunes 按 rune 截断，避免把汉字按字节切坏。
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
