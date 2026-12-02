@@ -34,8 +34,8 @@ func mustHit(t *testing.T, r Rule, c Contract, n int) []Fragment {
 
 func TestRuleRegistry(t *testing.T) {
 	all := All()
-	if len(all) != 21 {
-		t.Fatalf("规则数 %d，期望 21", len(all))
+	if len(all) != 22 {
+		t.Fatalf("规则数 %d，期望 22", len(all))
 	}
 	seen := make(map[string]bool, len(all))
 	for _, r := range all {
@@ -54,8 +54,8 @@ func TestRuleRegistry(t *testing.T) {
 		}
 	}
 	ids := RuleIDs()
-	if len(ids) != 21 {
-		t.Fatalf("RuleIDs 返回 %d 个，期望 21", len(ids))
+	if len(ids) != 22 {
+		t.Fatalf("RuleIDs 返回 %d 个，期望 22", len(ids))
 	}
 }
 
@@ -644,7 +644,7 @@ func TestCheckOrderAndFilter(t *testing.T) {
 	if len(only) != 1 || only[0].ID != "R-DEPOSIT" {
 		t.Fatalf("Filter 结果错误：%+v", only)
 	}
-	if got := Filter(nil); len(got) != 21 {
+	if got := Filter(nil); len(got) != 22 {
 		t.Fatalf("空过滤器应返回全部规则，实际 %d", len(got))
 	}
 	if got := Filter([]string{"R-NOT-EXIST"}); len(got) != 0 {
@@ -763,4 +763,112 @@ func TestMinimumWageForLocation(t *testing.T) {
 	if got := MinimumWageForLocation("未知城市"); got != DefaultMinMonthlyWage {
 		t.Fatalf("未知城市最低工资 = %v, want %v", got, DefaultMinMonthlyWage)
 	}
+}
+
+func TestSalaryUnwritten(t *testing.T) {
+	r := findRule(t, "R-SALARY-UNWRITTEN")
+	if r.Severity != port.SeverityHigh {
+		t.Fatalf("报酬缺项应报 high，实际 %s", r.Severity)
+	}
+
+	t.Run("金额留空", func(t *testing.T) {
+		c := Contract{SalaryMonthly: 0, Clauses: []Clause{
+			{Section: "第三条", Page: 1, BBox: [4]float64{100, 300, 500, 330},
+				Text: "全部报酬（含劳务报酬、绩效奖金、各类补贴）打包为每月人民币 ____ 元。"},
+		}}
+		frags := mustHit(t, r, c, 1)
+		if frags[0].Section != "第三条" || frags[0].Page != 1 || frags[0].BBox[0] != 100 {
+			t.Fatalf("定位没落在第三条：%+v", frags[0])
+		}
+		if want := "合同约定：全部报酬（含劳务报酬、绩效奖金、各类补贴）打包为每月人民币 ____ 元。"; frags[0].Evidence != want {
+			t.Fatalf("证据必须逐字引用原文，实际 %q", frags[0].Evidence)
+		}
+		if frags[0].Suggestion.Type != "rewrite" || !strings.Contains(frags[0].Suggestion.Revised, "____ 元") {
+			t.Fatalf("建议不完整：%+v", frags[0].Suggestion)
+		}
+	})
+
+	t.Run("全篇没有金额", func(t *testing.T) {
+		c := Contract{Clauses: []Clause{
+			{Section: "第五条", Page: 0, Text: "甲方按公司薪酬制度确定乙方工资。"},
+			{Section: "第六条", Page: 0, Text: "甲方为乙方提供工作餐。"},
+		}}
+		mustHit(t, r, c, 1)
+	})
+
+	t.Run("按外部标准确定金额", func(t *testing.T) {
+		c := Contract{Clauses: []Clause{
+			{Section: "第五条", Page: 0, Text: "乙方工资按公司薪酬制度执行，随岗位调整。"},
+		}}
+		frags := mustHit(t, r, c, 1)
+		if frags[0].Section != "第五条" {
+			t.Fatalf("定位错误：%+v", frags[0])
+		}
+	})
+
+	t.Run("写了月薪不命中", func(t *testing.T) {
+		c := Contract{SalaryMonthly: 8000, Clauses: []Clause{
+			{Section: "第五条", Page: 0, Text: "乙方月薪 8000 元，每月 15 日发放。"},
+		}}
+		mustHit(t, r, c, 0)
+	})
+
+	t.Run("保护性表述不命中", func(t *testing.T) {
+		c := Contract{Clauses: []Clause{
+			{Section: "第五条", Page: 0, Text: "乙方工资不低于当地最低工资标准，具体数额按岗位确定。"},
+		}}
+		mustHit(t, r, c, 0)
+	})
+
+	t.Run("只有试用期金额也报", func(t *testing.T) {
+		// 试用期工资不是劳动报酬的完整约定，不能拿它抵掉转正后的缺项。
+		c := Contract{SalaryMonthly: 0, Clauses: []Clause{
+			{Section: "第五条", Page: 0, Text: "试用期月工资为人民币 4000 元。"},
+			{Section: "第五条", Page: 0, Text: "转正后工资按公司薪酬制度执行。"},
+		}}
+		mustHit(t, r, c, 1)
+	})
+
+	t.Run("押金金额不能抵掉报酬缺项", func(t *testing.T) {
+		// 押金、违约金里也有"500 元""20000 元"，但它们不是工资。
+		c := Contract{SalaryMonthly: 0, Clauses: []Clause{
+			{Section: "第三条", Page: 0, Text: "全部报酬打包为每月人民币 ____ 元。"},
+			{Section: "第九条", Page: 0, Text: "乙方入职时交纳工牌押金人民币 500 元。"},
+			{Section: "第十二条", Page: 0, Text: "擅自离职应支付违约金人民币 20000 元。"},
+		}}
+		frags := mustHit(t, r, c, 1)
+		if frags[0].Section != "第三条" {
+			t.Fatalf("应定位到留空的报酬条，实际 %+v", frags[0])
+		}
+	})
+
+	t.Run("演示合同形态不命中", func(t *testing.T) {
+		// 与 .dev/contract-demo.pdf 第五条同构：金额都写在与"试用期"同句里，
+		// 抽出的月薪 8000 已落字段，不能再报缺项。
+		c := Contract{SalaryMonthly: 8000, Clauses: []Clause{
+			{Section: "第五条", Page: 1, Text: "乙方试用期月工资为人民币 5000 元，试用期满转正后月工资为人民币 8000 元。"},
+			{Section: "第五条", Page: 1, Text: "甲方于每月 15 日前以银行转账方式支付上月工资。"},
+		}}
+		mustHit(t, r, c, 0)
+	})
+
+	t.Run("排在工资规则之后且ID唯一", func(t *testing.T) {
+		ids := RuleIDs()
+		posWage, posSalary := -1, -1
+		for i, id := range ids {
+			switch id {
+			case "R-WAGE-UNDER-MIN":
+				posWage = i
+			case "R-SALARY-UNWRITTEN":
+				posSalary = i
+			}
+		}
+		if posWage < 0 || posSalary < 0 {
+			t.Fatalf("规则未注册：%v", ids)
+		}
+		if posSalary != posWage+1 {
+			t.Fatalf("R-SALARY-UNWRITTEN 必须紧跟 R-WAGE-UNDER-MIN（%d vs %d），顺序一改 findings 行序就变",
+				posSalary, posWage)
+		}
+	})
 }

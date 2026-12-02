@@ -136,6 +136,8 @@ func All() []Rule {
 		ruleDeposit(),
 		ruleNoSocialInsurance(),
 		ruleWageUnderMin(),
+		// 放在 ruleWageUnderMin 之后：顺序一改 findings 的行序就变，前端与 demo 断言都会跟着抖。
+		ruleSalaryUnwritten(),
 		ruleTermNoEnd(),
 		ruleOvertimeFree(),
 	}
@@ -437,6 +439,174 @@ func ruleWageUnderMin() Rule {
 				})}
 		},
 	}
+}
+
+// ruleSalaryUnwritten 校验劳动合同是否载明了劳动报酬（第十七条第六项）。
+//
+// 与 ruleWageUnderMin 的分工：那条管"写了但太低"，这条管"根本没写"。
+// 之前 wage 类规则都以 SalaryMonthly > 0 为前提，金额留空的合同因此
+// 一条都不会命中，用户看到的是"这一条没问题"——最该提示的一件事被吞掉了。
+func ruleSalaryUnwritten() Rule {
+	return Rule{
+		ID:       "R-SALARY-UNWRITTEN",
+		Severity: port.SeverityHigh,
+		Title:    "合同未载明劳动报酬",
+		// 缺了报酬条款，最低工资、加班费基数、经济补偿基数三条计算全部失去锚点，
+		// 所以按 high 报，不与"只是偏低"同级。
+		Articles: []ArticleRef{
+			{Law: LawLaborContract, Article: "第十七条"},
+			{Law: LawLaborContract, Article: "第八十一条"},
+		},
+		Check: func(c Contract) []Fragment {
+			// 反向条件一：保护性表述视为已按标准写明（"工资不低于当地最低工资标准"）。
+			for _, cl := range c.Clauses {
+				if wageProtective(cl.Text) {
+					return nil
+				}
+			}
+			// 反向条件二：试用期语境之外出现过具体金额，就不能说"没写报酬"。
+			// 只认"谈报酬又带金额"的条款：押金、违约金、赔偿金里也有"500 元"这类
+			// 数字，拿它们抵掉报酬缺项，就会把留空的报酬条放过去。
+			// 试用期工资 likewise 不是"劳动报酬"的完整约定，不能抵掉转正后的缺项。
+			if clausesWithWageAmount(c) > 0 {
+				return nil
+			}
+
+			// 分支 a：条款里点了报酬又给了空白占位，最明确的"没写"。
+			if cl, ok := firstClauseWithBlankSalary(c); ok {
+				return []Fragment{salaryUnwrittenFragment(cl)}
+			}
+			// 分支 c：把金额指向一个外部标准（按最低工资标准 / 按公司薪酬制度），
+			// 合同本身没有可执行的数额。
+			if cl, ok := firstClauseWithDeferredSalary(c); ok {
+				return []Fragment{salaryUnwrittenFragment(cl)}
+			}
+			// 分支 b：全篇既没有金额也没有占位，只是压根没提数额。
+			if c.SalaryMonthly <= 0 && !contractHasAmount(c) {
+				at := firstClause(c)
+				if hits := clausesMentioning(c, "报酬", "工资", "薪资", "薪酬"); len(hits) > 0 {
+					at = hits[0]
+				}
+				return []Fragment{salaryUnwrittenFragment(at)}
+			}
+			return nil
+		},
+	}
+}
+
+// salaryBlankRe 匹配"报酬/工资……____ 元""薪资面议"这类没有数额的写法。
+//
+// 上限放到 40 字：真实合同的报酬条常写成
+// "全部报酬（含劳务报酬、绩效奖金、各类补贴）打包为每月人民币 ____ 元"，
+// 关键词与占位符之间隔着括号里的一串并列项，20 字装不下就直接漏报。
+var salaryBlankRe = regexp.MustCompile(`(?:报酬|工资|薪资|薪酬)[^。；\n]{0,40}(?:_{2,}|＿{2,}|待定|面议|另议)`)
+
+// salaryDeferredRe 匹配"把数额指向外部标准"的写法，这些表述同样没有可执行金额。
+var salaryDeferredRe = regexp.MustCompile(`按(?:当地)?(?:最低工资标准|公司薪酬制度|薪酬制度|岗位标准|公司制度|用人单位薪酬制度)`)
+
+// salaryAmountRe 抓具体金额，用于判断"到底写没写钱"。
+var salaryAmountRe = regexp.MustCompile(`\d{3,7}\s*元`)
+
+// salaryClauseSplitRe 按句切分条款，用于把试用期句子摘出去。
+var salaryClauseSplitRe = regexp.MustCompile(`[。；\n]`)
+
+// salaryUnwrittenFragment 统一构造片段：证据只引用框住的原文，
+// 不写"合同未见……约定"——那种写法会和原文直接矛盾（社保那条踩过）。
+func salaryUnwrittenFragment(at Clause) Fragment {
+	evidence := "合同约定：" + strings.TrimSpace(at.Text)
+	if strings.TrimSpace(at.Text) == "" {
+		evidence = "合同中没有任何条款约定劳动报酬数额"
+	}
+	return newFragmentAt(at, evidence, port.Suggestion{
+		Type:     "rewrite",
+		Original: strings.TrimSpace(at.Text),
+		Revised: "甲方每月以货币形式支付乙方工资 ____ 元（不低于当地最低工资标准），" +
+			"支付周期为每月 ____ 日；工资构成及调整方式另行书面约定。",
+		Reason: "劳动合同法第十七条规定劳动报酬是劳动合同必备条款；" +
+			"第八十一条规定用人单位提供的劳动合同文本未载明必备条款的，由劳动行政部门责令改正。",
+	})
+}
+
+// firstClauseWithBlankSalary 找第一条"点了报酬但留空"的条款。
+func firstClauseWithBlankSalary(c Contract) (Clause, bool) {
+	for _, cl := range c.Clauses {
+		if salaryBlankRe.MatchString(cl.Text) {
+			return cl, true
+		}
+	}
+	return Clause{}, false
+}
+
+// firstClauseWithDeferredSalary 找第一条把金额甩给外部标准的条款。
+func firstClauseWithDeferredSalary(c Contract) (Clause, bool) {
+	for _, cl := range c.Clauses {
+		if salaryDeferredRe.MatchString(cl.Text) {
+			return cl, true
+		}
+	}
+	return Clause{}, false
+}
+
+// clausesWithWageAmount 数"谈报酬、且试用期语境之外提到具体金额"的条款。
+//
+// 要求条款本身在谈报酬是刻意的：押金、违约金条款里也有金额，
+// 但那些钱不是工资，不能拿来证明"报酬已经写了"。
+func clausesWithWageAmount(c Contract) int {
+	n := 0
+	for _, cl := range c.Clauses {
+		if !hasWageKeyword(cl.Text) {
+			continue
+		}
+		for _, part := range salaryClauseSplitRe.Split(cl.Text, -1) {
+			if strings.Contains(part, "试用期") {
+				continue
+			}
+			if salaryAmountRe.MatchString(part) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// contractHasAmount 判断全篇有没有任何金额（含试用期、押金、违约金）。
+//
+// 只用于分支 b 的兜底：合同里连"5000 元"这种字样都没有时，
+// 不能仅凭 SalaryMonthly == 0 就断言没写报酬——那可能是抽取失败。
+func contractHasAmount(c Contract) bool {
+	for _, cl := range c.Clauses {
+		if salaryAmountRe.MatchString(cl.Text) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasWageKeyword 判断一段文本是否在谈报酬。
+func hasWageKeyword(text string) bool {
+	for _, kw := range []string{"报酬", "工资", "薪资", "薪酬", "月薪", "薪水", "年薪"} {
+		if strings.Contains(text, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// wageProtective 判断报酬条款是不是"不低于最低工资标准"这类保护性写法。
+//
+// isProtectiveStatement 只认"不得安排/应当安排/依法不支付"这几种，
+// 不含"不低于……最低工资"——但它恰恰是报酬条最常见、也最合法的写法，
+// 所以这里在复用的基础上补一条专门判断，不去改那个被 13 条扩展规则共用的函数。
+func wageProtective(text string) bool {
+	if !hasWageKeyword(text) {
+		return false
+	}
+	if isProtectiveStatement(text) {
+		return true
+	}
+	return strings.Contains(text, "最低工资") &&
+		(strings.Contains(text, "不低于") || strings.Contains(text, "不得低于"))
 }
 
 // ruleTermNoEnd 校验是否未约定合同期限（第 12 条）。

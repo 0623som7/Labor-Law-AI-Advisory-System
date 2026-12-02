@@ -21,8 +21,8 @@ func findExtendedRule(t *testing.T, id string) Rule {
 
 func TestExtendedRuleRegistry(t *testing.T) {
 	all := All()
-	if len(all) != 21 {
-		t.Fatalf("规则数 %d，期望 21", len(all))
+	if len(all) != 22 {
+		t.Fatalf("规则数 %d，期望 22", len(all))
 	}
 	seen := make(map[string]bool)
 	for _, r := range all {
