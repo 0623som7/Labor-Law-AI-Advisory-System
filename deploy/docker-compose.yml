@@ -113,6 +113,10 @@ services:
     image: nginx:1.27-alpine
     restart: unless-stopped
     depends_on: [api]
+    environment:
+      # $time_iso8601 取容器本地时区：不设就是 UTC，和 api 日志的 +08:00 对不上，
+      # 排障时同一个 trace_id 左右两边差 8 小时。镜像自带 tzdata，设变量即可。
+      - TZ=Asia/Shanghai
     ports:
       # 80 只做 301 跳 https；443 是域名入口；8443 留着给 IP 直连兜底。
       - "80:80"
