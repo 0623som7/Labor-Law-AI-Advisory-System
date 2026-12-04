@@ -171,7 +171,7 @@ docker compose -f deploy/docker-compose.yml --env-file .env run --rm --entrypoin
 docker compose -f deploy/docker-compose.yml --env-file .env up -d api
 docker compose -f deploy/docker-compose.yml --env-file .env exec -T mysql sh -c \
   'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -N -e "select count(*) from laborlaw.embeddings"'
-#   期望 517。0 就说明灌失败了：看上一次命令的输出是"向量库为空"还是 API key / 网络报错
+#   期望 596（九部法时代是 517，数字随种子文件变，以 deploy/seed/statutes.json 条数为准）。0 就说明灌失败了：看上一次命令的输出是"向量库为空"还是 API key / 网络报错
 #   换过 LLM_EMBEDDING_MODEL 之后要重灌：索引按 model 分开读，旧向量对不上新模型
 
 # 3.5 自签证书（8443 的 TLS 由 nginx 终止，证书必须先在宿主机生成）
@@ -498,13 +498,40 @@ docker compose --env-file ../.env exec -T mysql sh -c \
 `scripts/backup.sh` 是上面这段的封装（打文件大小与前三行自检，失败非 0 退出），
 但它**不替你 scp**：传输是人的决定。
 
+### 5.1.1 每日自动备份（2026-12-04 上线）
+
+| 项 | 值 |
+|---|---|
+| 脚本 | `deploy/backup/dump-mysql.sh`，`chmod 755`，cron 直接执行路径 |
+| 落点 | `/opt/laborlaw/backup/laborlaw-YYYYMMDD-HHMM.sql.gz`，权限 600 |
+| 保留 | 7 天（`find ... -mtime +7 -delete`） |
+| cron | `20 3 * * *`，输出追加到 `backup/dump.log` |
+| 体积 | 约 3.1MB/天（596 条法条带正文） |
+
+三条实现细节值得记住：
+
+1. **先写 `.part`，再 `gzip -t`，最后 `mv`**。直接写目标文件名的话，mysqldump 中途失败会留下半个文件，
+   而“文件存在”很容易被当成“今天的备份有了”。
+2. **密码走 `docker exec -e MYSQL_PWD`**，不走 `-p"..."`——后者会出现在 `ps` 里。
+3. **`.env` 在 `/opt/laborlaw/.env`，不在 `deploy/` 下**。脚本用
+   `ROOT="$(cd "$(dirname "$0")/../.." && pwd)"` 定位；写 `../.env` 会指向不存在的 `deploy/.env`，
+   脚本第一句就退出，`dump.log` 里只留一行“找不到”。
+
+**可执行位必须入库**。Windows 上的 git 不记录 mode 位，本机新建的脚本天然是 `100644`，
+服务器一次 `git reset --hard` 就会把磁盘改回 644，cron 报 `Permission denied`——而 `dump.log` 里
+只有这一行报错，极容易被误读成“备份成功但没有输出”。修法是
+`git update-index --chmod=+x deploy/backup/*.sh` 后提交（`109c3d1`）。
+
+`/opt/laborlaw/backup/` 在仓库根内，已写进 `.gitignore` 的 `/backup/`，否则线上 `git status` 永久脏。
+恢复演练仍按 5.2 做，只把 dump 文件换成 `backup/laborlaw-*.sql.gz`（`gunzip -c` 后灌临时库）。
+
 ### 5.2 恢复演练（每学期至少一次，答辩前必做一次）
 
 先给判据，再给命令。判据四条，任何一条不过就是演练失败：
 
 | 判据 | 期望 |
 |---|---|
-| `statutes` 行数 | 与 `deploy/seed/statutes.json` 的条数一致（当前 517） |
+| `statutes` 行数 | 与 `deploy/seed/statutes.json` 的条数一致（当前 596） |
 | `embeddings` 行数（`owner_type='statute'`） | 同一条数 |
 | `LCL-38` 正文 | 与 `deploy/seed/statutes.json` 逐字一致 |
 | `users` / `reviews` / `findings` 行数 | 与源库一致 |
@@ -566,6 +593,38 @@ docker compose --env-file ../.env exec -T mysql sh -c \
 **迁移没有自动 down**：`internal/store/migrations/*.down.sql` 要人工执行，
 且执行前必须 mysqldump。这条写在这里是为了防止有人以为 `up` 能撤销。
 
+### 5.4 访问日志落盘与轮转（2026-12-04 上线）
+
+nginx 官方镜像把 `/var/log/nginx/access.log` 软链到 `/dev/stdout`，容器一重建日志就丢。现在：
+
+- `deploy/nginx/log.conf` 挂成 `/etc/nginx/conf.d/00-log.conf:ro`，只放一条 `log_format laborlaw`。
+  `00-` 前缀保证先于 `default.conf` 加载；`log_format` 必须写在 `http{}` 里，而 `conf.d/*.conf`
+  正是被 include 进 `http{}` 的。
+- **格式名不能叫 `main`**：`nginx:1.27-alpine` 的 `nginx.conf` 自带 `log_format main`，
+  重名会让 `nginx -t` 报 `duplicate "log_format" name "main"`。
+- `access_log` 写在 `deploy/nginx/snippets/app-common.conf` 里——该文件被 443 与 8443 两个
+  server 块同时 include，改一处两个入口都有，不必改两遍 `default.conf`。
+- `- ./logs:/var/log/nginx` 挂宿主机目录。同一挂载会盖掉 `error.log -> /dev/stderr` 的软链，
+  所以 `log.conf` 里补了 `error_log /dev/stderr warn;`，把错误送回 `docker logs`。
+- 轮转 `deploy/backup/rotate-nginx-log.sh`（cron `40 3 * * *`）：`mv` 走旧文件 →
+  `docker kill -s USR1 deploy-nginx-1` 让 nginx 重开 → 删 7 天前。
+  **顺序不能反**：先 USR1 再 mv，nginx 会继续写旧 inode。
+- nginx 容器设 `TZ=Asia/Shanghai`，`$time_iso8601` 与 api 日志的 `+08:00` 同一时区；
+  末列 `$upstream_http_x_request_id` 就是 api 日志里的 `trace_id`，一次请求能在两层日志里串起来
+  （静态资源没有上游，末列是 `-`）。
+
+**改完不能只 `restart`**。验证顺序是：
+
+```bash
+cd /opt/laborlaw/deploy && export APP_ENV=production
+docker compose --env-file ../.env run --rm --no-deps nginx nginx -t   # 一次性容器带新挂载验配置
+docker compose --env-file ../.env up -d --force-recreate nginx        # 改了 volumes 必须强制重建
+```
+
+为什么不能用 `docker compose exec nginx nginx -t` 验：`snippets` 是**目录**挂载，改完立刻对运行中的
+旧容器可见，而 `00-log.conf` 要重建才挂进去——于是旧容器里会出现“`access_log` 引用了未定义的格式名”，
+`nginx -t` 必定失败。
+
 ## 6. 已知取舍（答辩被问到要能答）
 
 | 取舍 | 代价 | 为什么接受 |
@@ -597,4 +656,8 @@ docker compose --env-file ../.env exec -T mysql sh -c \
 | `docker compose exec api /app/api -migrate` 报 `exec: "C:/.../app/api": stat ...` | Git Bash 把 `/app/api` 当成路径改写成 Windows 路径 | 命令前加 `MSYS_NO_PATHCONV=1` |
 | 检索恒 0 命中，模型只答"没有检索到法条" | 空库，没导种子 | 按 3.4.1 跑 `--profile seed run --rm seed` |
 | 会话列表里刚建的会话排在最后 | `default-time-zone` 生效前后写入的时间混着 CST 与 UTC（8 小时差） | 统一时区口径后清库重灌，或把 `my.cnf` 的 `default-time-zone` 改成 `'+08:00'` 再重跑一次迁移 |
+| cron 备份没生成，`dump.log` 里只有 `Permission denied` | 脚本丢了可执行位：Windows 上 git 不记 mode，检出后是 644 | `chmod 755 deploy/backup/*.sh`，并在仓库侧 `git update-index --chmod=+x` 后提交，避免下次 reset 又回 644 |
+| `nginx -t` 报 `duplicate "log_format" name "main"` | `nginx:1.27-alpine` 自带 `log_format main`，`conf.d/00-log.conf` 又定义了一次 | 格式名改成 `laborlaw`，`access_log` 同步引用 |
+| `nginx -t` 报 `unknown log format "main"`（在 `exec nginx nginx -t` 时） | 用了运行中的旧容器验配置，`00-log.conf` 还没挂进去 | 改用 `docker compose run --rm --no-deps nginx nginx -t`，验完再 `up -d --force-recreate` |
+| 改了 compose 的 `volumes`，容器却没变 | 普通 `up -d` 在只有挂载变化时不一定重建 | 加 `--force-recreate`，再用 `docker compose ps` 确认启动时间变了 |
 
