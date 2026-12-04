@@ -46,3 +46,6 @@ deploy/nginx/*.new
 # Office 打开文件时生成的锁文件（~$xxx.pptx），同事一打开 PPT 就会冒出来
 ~$*
 
+
+# nginx 访问日志落盘目录
+deploy/logs/
