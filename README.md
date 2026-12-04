@@ -84,7 +84,7 @@ web/          Vue 3 + Vite + TS；e2e/ 里是验收脚本与评测样本
 eval/         检索评测：cases.json（112 条）+ 四档基线
 deploy/        Dockerfile、compose、nginx、runbook
 docs/         设计、流程、评测、导演卡、零基础导读
-docs/ppt/     答辩材料：定稿8（19 页，pptx/pdf，两人 18 页 + 演示 1 页）、两份讲稿、评委追问清单、实现细节问答、排练计时表
+docs/ppt/     答辩材料：定稿9（19 页，pptx/pdf，两人 18 页 + 演示 1 页）、两份讲稿、评委追问清单、实现细节问答、排练计时表
 scripts/      备份与恢复演练、合同样本生成
 contract/     OpenAPI 契约
 ```
