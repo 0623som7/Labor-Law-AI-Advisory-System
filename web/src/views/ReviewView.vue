@@ -31,6 +31,7 @@ import InlineChat from '@/components/InlineChat.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { buildAskContext } from '@/utils/ask-this'
 import { reviewProgressLine } from '@/utils/review-progress'
+import { RULE_COUNT } from '@/utils/rule-count'
 import { downloadReviewReport } from '@/utils/review-report'
 import { shouldAutostart, shouldOfferStart } from '@/utils/review-restore'
 import { breadcrumbFor } from '@/utils/breadcrumb'
@@ -906,7 +907,7 @@ void load()
         </div>
 
         <p v-else-if="!sorted.length" class="empty">
-          还没有审查结果。点「开始审查」，21 条规则通常几秒内跑完；合同要素要靠模型补齐时会久一些。
+          还没有审查结果。点「开始审查」，{{ RULE_COUNT }} 条规则通常几秒内跑完；合同要素要靠模型补齐时会久一些。
         </p>
 
         <template v-else>

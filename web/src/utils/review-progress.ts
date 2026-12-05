@@ -7,9 +7,11 @@
 // 抽成纯函数是为了能单测边界：4 档的分界线（1500/4000/9000）写在模板里
 // 就只能靠肉眼盯秒表。
 
+import { RULE_COUNT } from './rule-count.ts'
+
 /** 四档文案，逐字固定——对话页那两档也是这么写的，同一个产品不要两种口气。 */
 const STAGE_PARSE = '正在解析文字层…'
-const STAGE_RULES = '正在比对试用期、社保、押金、最低工资等 21 条规则…'
+const STAGE_RULES = `正在比对试用期、社保、押金、最低工资等 ${RULE_COUNT} 条规则…`
 const STAGE_LOCATE = '正在逐条定位原文位置…'
 const STAGE_SLOW = '这一步比平时慢，仍在处理，请不要关闭页面…'
 
